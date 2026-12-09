@@ -87,6 +87,19 @@ describe("security headers", () => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(ORIGIN);
   });
 
+  // GHSA-h7mg-cq63-vhpq: hono's RegExpRouter could skip wildcard middleware for
+  // paths containing an encoded line terminator, silently dropping both the
+  // hardening headers and CORS. Whatever the route answers (404 here), the
+  // "*" middleware must still have run.
+  test.each(["/health%0A", "/%0d%0a", "/api/secrets/abc%0Adef", "/api/secrets%0A/abc"])(
+    "are set, alongside CORS, on an encoded line-terminator path: %s",
+    async (path) => {
+      const response = await fetchWorker(path, { headers: { Origin: ORIGIN } });
+      expectHardened(response);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe(ORIGIN);
+    }
+  );
+
   test("no HSTS — that is the zone's decision, not the app's", async () => {
     const response = await fetchWorker("/health");
     expect(response.headers.get("Strict-Transport-Security")).toBeNull();
